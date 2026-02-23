@@ -40,7 +40,7 @@ export default function Admin() {
     <div className="min-h-screen bg-gray-50 pb-20">
       <header className="bg-white border-b sticky top-0 z-30">
         <div className="container mx-auto px-4 h-16 flex items-center justify-between">
-          <h1 className="text-xl font-bold font-heading">Veiledhayati Admin</h1>
+          <h1 className="text-xl font-bold font-heading">Veilora Brand Admin</h1>
           <div className="flex items-center gap-4">
             <span className="text-sm text-muted-foreground">Welcome, {user.firstName || 'Admin'}</span>
             <Button variant="outline" size="sm" onClick={() => logout()}>

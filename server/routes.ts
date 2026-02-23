@@ -1,17 +1,23 @@
-import type { Express } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { api } from "@shared/routes";
 import { z } from "zod";
-import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
+
+// Bypass Auth for Local Development
+const isAuthenticated = (req: Request, res: Response, next: NextFunction) => {
+  // Hna tankhaliw ay wahed i-douz l-admin f l-PC dyalk ghir bach t-testi
+  next();
+};
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // Setup Auth FIRST
-  await setupAuth(app);
-  registerAuthRoutes(app);
+  
+  // Setup Auth - Disabled for Local PC
+  // await setupAuth(app); 
+  // registerAuthRoutes(app);
 
   // === Products ===
   app.get(api.products.list.path, async (req, res) => {
@@ -28,10 +34,8 @@ export async function registerRoutes(
     res.json(product);
   });
 
-  // Admin Routes - Protect with isAuthenticated
+  // Admin Routes - Using local bypass
   app.post(api.products.create.path, isAuthenticated, async (req, res) => {
-    // For now, allow any logged-in user to be admin. 
-    // In production, check for specific email or role.
     try {
       const input = api.products.create.input.parse(req.body);
       const product = await storage.createProduct(input);
@@ -78,12 +82,9 @@ export async function registerRoutes(
   // === Orders ===
   app.post(api.orders.create.path, async (req, res) => {
     try {
-      // Custom parsing because items array needs to be separated from order details
       const input = api.orders.create.input.parse(req.body);
-      
       const { items, ...orderDetails } = input;
       
-      // Calculate total amount on backend to be safe
       let calculatedTotal = 0;
       const orderItemsToInsert = [];
 
@@ -98,7 +99,7 @@ export async function registerRoutes(
         orderItemsToInsert.push({
           productId: item.productId,
           quantity: item.quantity,
-          price: price.toString(), // Store as string for decimal type
+          price: price.toString(),
           selectedColor: item.selectedColor,
           selectedSize: item.selectedSize
         });
@@ -108,7 +109,7 @@ export async function registerRoutes(
         ...orderDetails,
         totalAmount: calculatedTotal.toString(),
         status: 'pending'
-      }, orderItemsToInsert as any); // Type casting for simplicity here
+      }, orderItemsToInsert as any);
 
       res.status(201).json({ orderId: order.id });
     } catch (err) {
@@ -128,7 +129,6 @@ export async function registerRoutes(
     res.json(orders);
   });
 
-  // Admin: Update Order Status
   app.patch(api.orders.updateStatus.path, isAuthenticated, async (req, res) => {
     const id = Number(req.params.id);
     const { status } = req.body;
@@ -144,60 +144,27 @@ export async function registerRoutes(
 
 // Seed Function
 async function seedDatabase() {
-  const existingProducts = await storage.getProducts();
-  if (existingProducts.length === 0) {
-    console.log("Seeding database...");
-    
-    // Abayas
-    await storage.createProduct({
-      name: "Elegant Black Abaya",
-      description: "A timeless black abaya with intricate embroidery on the sleeves. Made from high-quality nidha fabric.",
-      price: "450.00",
-      category: "Abayas",
-      images: ["https://placehold.co/600x800?text=Black+Abaya"],
-      colors: ["Black", "Navy"],
-      sizes: ["S", "M", "L", "XL"],
-      inStock: true
-    });
+  try {
+    const existingProducts = await storage.getProducts();
+    if (existingProducts.length === 0) {
+      console.log("Seeding database...");
+      
+      await storage.createProduct({
+        name: "Elegant Black Abaya",
+        description: "A timeless black abaya with intricate embroidery on the sleeves. Made from high-quality nidha fabric.",
+        price: "450.00",
+        category: "Abayas",
+        images: ["https://placehold.co/600x800?text=Black+Abaya"],
+        colors: ["Black", "Navy"],
+        sizes: ["S", "M", "L", "XL"],
+        inStock: true
+      });
 
-    await storage.createProduct({
-      name: "Rose Pink Abaya",
-      description: "Soft pink abaya with pearl details. Perfect for special occasions.",
-      price: "500.00",
-      category: "Abayas",
-      images: ["https://placehold.co/600x800?text=Pink+Abaya"],
-      colors: ["Pink", "Dusty Rose"],
-      sizes: ["S", "M", "L"],
-      inStock: true
-    });
-
-    // Khimars
-    await storage.createProduct({
-      name: "Double Layer Khimar - Beige",
-      description: "Breathable double layer chiffon khimar in beige. Provides excellent coverage.",
-      price: "150.00",
-      category: "Khimars",
-      images: ["https://placehold.co/600x800?text=Beige+Khimar"],
-      colors: ["Beige", "Black", "White"],
-      sizes: ["One Size"],
-      inStock: true
-    });
-    
-    // Sets
-    await storage.createProduct({
-      name: "Modesty Set - Olive",
-      description: "Complete set including abaya, matching khimar, and niqab. Made from premium crepe.",
-      price: "650.00",
-      category: "Sets",
-      images: ["https://placehold.co/600x800?text=Olive+Set"],
-      colors: ["Olive", "Black"],
-      sizes: ["S", "M", "L", "XL"],
-      inStock: true
-    });
-
-    console.log("Database seeded successfully!");
+      console.log("Database seeded successfully!");
+    }
+  } catch (err) {
+    console.error("Seed error:", err);
   }
 }
 
-// Call seed after a slight delay to ensure DB connection
 setTimeout(seedDatabase, 2000);
